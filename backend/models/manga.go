@@ -11,4 +11,5 @@ type Manga struct {
 	Author      string `json:"author"`
 	Genre       string `json:"genre"`
 	Status      string `json:"status"`
+	MangaDexID  string `json:"mangaDexId" gorm:"uniqueIndex"`
 }

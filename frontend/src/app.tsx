@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react"; // Thêm useEffect vào đây
+import { useState, useEffect } from "react";
 import Login from "./pages/login";
 import Mangalist from "./pages/mangalist";
+import MangaDetail from "./pages/mangadetail";
 import Chatbox from "./components/chatbox";
 import Layout from "./components/layout";
 import "../css/app.css";
@@ -10,10 +11,10 @@ export default function App() {
     !!localStorage.getItem("token")
   );
   const [page, setPage] = useState<"manga" | "chat">("manga");
+  const [selectedManga, setSelectedManga] = useState<{ id: number; title: string } | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
 
-  // --- PHẦN THÊM MỚI: KẾT NỐI WEBSOCKET ---
   useEffect(() => {
-    // Chỉ kết nối khi đã đăng nhập
     if (isLoggedIn) {
       const socket = new WebSocket("ws://localhost:8080/ws");
 
@@ -24,21 +25,32 @@ export default function App() {
 
       socket.onmessage = (event) => {
         console.log("Server gui tin nhan:", event.data);
-        // Bạn có thể dùng alert hoặc toast để hiện thông báo tại đây
       };
 
       socket.onclose = () => {
         console.log("WebSocket Disconnected");
       };
 
-      // Đóng kết nối khi logout hoặc đóng tab
       return () => socket.close();
     }
-  }, [isLoggedIn]); 
-  // ---------------------------------------
+  }, [isLoggedIn]);
 
   if (!isLoggedIn) {
     return <Login onLogin={() => setIsLoggedIn(true)} />;
+  }
+
+  // Nếu đang xem detail thì render MangaDetail thay vì Layout
+  if (detailOpen && selectedManga) {
+    return (
+      <MangaDetail
+        mangaId={selectedManga.id}
+        mangaTitle={selectedManga.title}
+        onBack={() => {
+          setDetailOpen(false);
+          setSelectedManga(null);
+        }}
+      />
+    );
   }
 
   return (
@@ -65,7 +77,14 @@ export default function App() {
         </button>
       </div>
 
-      {page === "manga" && <Mangalist />}
+      {page === "manga" && (
+        <Mangalist
+          onSelectManga={(id, title) => {
+            setSelectedManga({ id, title });
+            setDetailOpen(true);
+          }}
+        />
+      )}
       {page === "chat" && <Chatbox />}
     </Layout>
   );

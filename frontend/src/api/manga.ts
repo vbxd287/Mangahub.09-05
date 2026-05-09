@@ -4,14 +4,15 @@ export const getManga = async () => {
   const res = await fetch(`${BASE_URL}/manga`);
   const data = await res.json();
 
-  // Map field backend → field frontend
+  if (!data || !Array.isArray(data)) return [];
+
   return data.map((m: any) => ({
     id: m.ID,
-    title: m.title,
-    cover: m.coverImage,   // backend: coverImage → frontend: cover
-    genre: m.genre,
-    status: m.status,
-    description: m.description,
-    author: m.author,
+    title: m.Title || m.title,
+    cover: m.CoverImage || m.coverImage,
+    genre: m.Genre || m.genre,
+    status: m.Status || m.status,
+    description: m.Description || m.description,
+    author: m.Author || m.author,
   }));
 };

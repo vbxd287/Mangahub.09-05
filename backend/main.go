@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -29,12 +30,12 @@ func main() {
 	// 2. Connect DB
 	config.ConnectDB()
 
-	// 3. Auto migrate — thêm UserProgress vào đây
+	// 3. Auto migrate
 	config.DB.AutoMigrate(
 		&models.User{},
 		&models.Manga{},
 		&models.Chapter{},
-		&models.UserProgress{}, // <-- MỚI
+		&models.UserProgress{},
 	)
 	fmt.Println("✅ Database migrated")
 
@@ -48,7 +49,7 @@ func main() {
 	r := gin.Default()
 	r.Use(cors.Default())
 
-	// 5. Auth routes (register + login với JWT thật)
+	// 5. Auth routes
 	routes.AuthRoutes(r)
 
 	// 6. Manga routes
@@ -78,14 +79,52 @@ func main() {
 		c.JSON(http.StatusOK, manga)
 	})
 
-	// 7. User progress routes
+	// 7. Chapters từ MangaDex
+	r.GET("/manga/:id/chapters", func(c *gin.Context) {
+		id := c.Param("id")
+		var manga models.Manga
+		if err := config.DB.First(&manga, id).Error; err != nil {
+			c.JSON(404, gin.H{"error": "manga not found"})
+			return
+		}
+
+		url := fmt.Sprintf(
+			"https://api.mangadex.org/manga/%s/feed?translatedLanguage[]=en&order[chapter]=asc&limit=50",
+			manga.MangaDexID,
+		)
+		resp, err := http.Get(url)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "failed to fetch chapters"})
+			return
+		}
+		defer resp.Body.Close()
+
+		var result map[string]interface{}
+		json.NewDecoder(resp.Body).Decode(&result)
+
+		chapters := []gin.H{}
+		if data, ok := result["data"].([]interface{}); ok {
+			for _, item := range data {
+				ch := item.(map[string]interface{})
+				attrs := ch["attributes"].(map[string]interface{})
+				chapters = append(chapters, gin.H{
+					"id":      ch["id"],
+					"chapter": attrs["chapter"],
+					"title":   attrs["title"],
+					"pages":   attrs["pages"],
+				})
+			}
+		}
+		c.JSON(200, chapters)
+	})
+
+	// 8. User progress routes
 	r.POST("/users/library", func(c *gin.Context) {
 		var progress models.UserProgress
 		if err := c.BindJSON(&progress); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data"})
 			return
 		}
-		// Upsert: nếu đã có thì update, chưa có thì tạo mới
 		config.DB.Where(models.UserProgress{UserID: progress.UserID, MangaID: progress.MangaID}).
 			Assign(models.UserProgress{
 				Status:         progress.Status,
@@ -122,7 +161,7 @@ func main() {
 		c.JSON(http.StatusOK, gin.H{"message": "progress updated"})
 	})
 
-	// 8. External manga (MangaDex)
+	// 9. External manga (MangaDex)
 	r.GET("/external-manga", func(c *gin.Context) {
 		resp, err := http.Get("https://api.mangadex.org/manga?limit=10")
 		if err != nil {
@@ -134,10 +173,10 @@ func main() {
 		c.Data(200, "application/json", body)
 	})
 
-	// 9. WebSocket
+	// 10. WebSocket
 	r.GET("/ws", handleWS)
 
-	// 10. TCP + UDP
+	// 11. TCP + UDP
 	go startTCP()
 	go startUDP()
 
