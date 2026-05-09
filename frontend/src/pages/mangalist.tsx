@@ -8,8 +8,8 @@ interface Manga {
   cover?: string;
   genre?: string;
   status?: string;
-  chapters?: number;
-  rating?: number;
+  description?: string;
+  author?: string;
 }
 
 export default function Mangalist() {
@@ -30,6 +30,15 @@ export default function Mangalist() {
   const filtered = mangas.filter((m) =>
     m.title?.toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleRead = (manga: Manga) => {
+    // Chuyển sang trang detail — tuỳ routing bạn đang dùng
+    // Nếu dùng React Router:
+    // navigate(`/manga/${manga.id}`)
+
+    // Nếu chưa có trang detail, tạm thời alert để test
+    alert(`Mở truyện: ${manga.title}\nID: ${manga.id}`);
+  };
 
   return (
     <div className="ml-root">
@@ -61,9 +70,7 @@ export default function Mangalist() {
         </div>
       )}
 
-      {error && (
-        <div className="ml-error">{error}</div>
-      )}
+      {error && <div className="ml-error">{error}</div>}
 
       {!loading && !error && filtered.length === 0 && (
         <div className="ml-state">
@@ -76,15 +83,33 @@ export default function Mangalist() {
       {!loading && !error && filtered.length > 0 && (
         <div className="ml-grid">
           {filtered.map((manga, i) => (
-            <div className="ml-card" key={manga.id} style={{ animationDelay: `${i * 40}ms` }}>
+            <div
+              className="ml-card"
+              key={manga.id}
+              style={{ animationDelay: `${i * 40}ms`, cursor: "pointer" }}
+              onClick={() => handleRead(manga)}
+            >
               <div className="ml-cover">
                 {manga.cover ? (
-                  <img src={manga.cover} alt={manga.title} />
-                ) : (
-                  <div className="ml-cover-placeholder">
-                    <span>{manga.title?.charAt(0) ?? "?"}</span>
-                  </div>
-                )}
+                  <img
+                    src={manga.cover}
+                    alt={manga.title}
+                    onError={(e) => {
+                      // Nếu ảnh load lỗi → hiện placeholder chữ cái
+                      const target = e.currentTarget;
+                      target.style.display = "none";
+                      const placeholder = target.nextElementSibling as HTMLElement;
+                      if (placeholder) placeholder.style.display = "flex";
+                    }}
+                  />
+                ) : null}
+                {/* Placeholder luôn render, ẩn nếu có ảnh */}
+                <div
+                  className="ml-cover-placeholder"
+                  style={{ display: manga.cover ? "none" : "flex" }}
+                >
+                  <span>{manga.title?.charAt(0) ?? "?"}</span>
+                </div>
                 {manga.status && (
                   <span className={`ml-status-badge ml-status-${manga.status.toLowerCase()}`}>
                     {manga.status}
@@ -95,16 +120,8 @@ export default function Mangalist() {
                 <h3 className="ml-manga-title">{manga.title}</h3>
                 <div className="ml-meta">
                   {manga.genre && <span className="ml-genre">{manga.genre}</span>}
-                  {manga.chapters != null && (
-                    <span className="ml-chapters">{manga.chapters} ch</span>
-                  )}
+                  {manga.author && <span className="ml-chapters">{manga.author}</span>}
                 </div>
-                {manga.rating != null && (
-                  <div className="ml-rating">
-                    <span className="ml-star">★</span>
-                    <span>{manga.rating.toFixed(1)}</span>
-                  </div>
-                )}
               </div>
             </div>
           ))}

@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 
 	"mangahub/config"
 	"mangahub/models"
+	"mangahub/routes"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -14,201 +16,183 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// WebSocket config
 var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
+	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
 func main() {
-
-	// LOAD ENV
-	err := godotenv.Load()
-
-	if err != nil {
-		fmt.Println("Failed to load .env")
+	// 1. Load .env
+	if err := godotenv.Load(); err != nil {
+		fmt.Println("⚠️  No .env file found")
 	}
 
-	// CONNECT DATABASE
+	// 2. Connect DB
 	config.ConnectDB()
 
-	// AUTO MIGRATE
+	// 3. Auto migrate — thêm UserProgress vào đây
 	config.DB.AutoMigrate(
 		&models.User{},
 		&models.Manga{},
 		&models.Chapter{},
+		&models.UserProgress{}, // <-- MỚI
 	)
+	fmt.Println("✅ Database migrated")
 
+	var count int64
+	config.DB.Model(&models.Manga{}).Count(&count)
+	if count == 0 {
+		SeedMangaFromMangaDex()
+	}
+
+	// 4. Gin router
 	r := gin.Default()
-
-	// CORS
 	r.Use(cors.Default())
 
-	// TCP + UDP
-	go startTCP()
-	go startUDP()
+	// 5. Auth routes (register + login với JWT thật)
+	routes.AuthRoutes(r)
 
-	// WEBSOCKET
-	r.GET("/ws", handleWS)
-
-	// LOGIN API
-	r.POST("/auth/login", func(c *gin.Context) {
-
-		var req struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
-
-		if err := c.BindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "invalid request",
-			})
-			return
-		}
-
-		var user models.User
-
-		result := config.DB.Where(
-			"username = ? AND password = ?",
-			req.Username,
-			req.Password,
-		).First(&user)
-
-		if result.Error != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "invalid username or password",
-			})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"message": "login success",
-			"token":   "real-token",
-			"user":    user,
-		})
-	})
-
-	// GET ALL MANGA
+	// 6. Manga routes
 	r.GET("/manga", func(c *gin.Context) {
-
 		var mangas []models.Manga
-
 		config.DB.Find(&mangas)
-
 		c.JSON(http.StatusOK, mangas)
 	})
 
-	// CREATE MANGA
 	r.POST("/manga", func(c *gin.Context) {
-
 		var manga models.Manga
-
 		if err := c.BindJSON(&manga); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "invalid data",
-			})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data"})
 			return
 		}
-
 		config.DB.Create(&manga)
-
 		c.JSON(http.StatusOK, manga)
 	})
 
-	fmt.Println("MangaHub Server running at localhost:8080")
+	r.GET("/manga/:id", func(c *gin.Context) {
+		id := c.Param("id")
+		var manga models.Manga
+		if err := config.DB.First(&manga, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "manga not found"})
+			return
+		}
+		c.JSON(http.StatusOK, manga)
+	})
 
+	// 7. User progress routes
+	r.POST("/users/library", func(c *gin.Context) {
+		var progress models.UserProgress
+		if err := c.BindJSON(&progress); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data"})
+			return
+		}
+		// Upsert: nếu đã có thì update, chưa có thì tạo mới
+		config.DB.Where(models.UserProgress{UserID: progress.UserID, MangaID: progress.MangaID}).
+			Assign(models.UserProgress{
+				Status:         progress.Status,
+				CurrentChapter: progress.CurrentChapter,
+			}).
+			FirstOrCreate(&progress)
+		c.JSON(http.StatusOK, progress)
+	})
+
+	r.GET("/users/library", func(c *gin.Context) {
+		userID := c.Query("user_id")
+		var list []models.UserProgress
+		config.DB.Preload("Manga").Where("user_id = ?", userID).Find(&list)
+		c.JSON(http.StatusOK, list)
+	})
+
+	r.PUT("/users/progress", func(c *gin.Context) {
+		var input struct {
+			UserID         uint   `json:"userId"`
+			MangaID        uint   `json:"mangaId"`
+			CurrentChapter int    `json:"currentChapter"`
+			Status         string `json:"status"`
+		}
+		if err := c.BindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data"})
+			return
+		}
+		config.DB.Model(&models.UserProgress{}).
+			Where("user_id = ? AND manga_id = ?", input.UserID, input.MangaID).
+			Updates(map[string]interface{}{
+				"current_chapter": input.CurrentChapter,
+				"status":          input.Status,
+			})
+		c.JSON(http.StatusOK, gin.H{"message": "progress updated"})
+	})
+
+	// 8. External manga (MangaDex)
+	r.GET("/external-manga", func(c *gin.Context) {
+		resp, err := http.Get("https://api.mangadex.org/manga?limit=10")
+		if err != nil {
+			c.JSON(500, gin.H{"error": "failed to fetch manga"})
+			return
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		c.Data(200, "application/json", body)
+	})
+
+	// 9. WebSocket
+	r.GET("/ws", handleWS)
+
+	// 10. TCP + UDP
+	go startTCP()
+	go startUDP()
+
+	fmt.Println("🚀 MangaHub Server running at localhost:8080")
 	r.Run(":8080")
 }
 
-// WEBSOCKET
 func handleWS(c *gin.Context) {
-
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
-
 	if err != nil {
 		return
 	}
-
 	defer conn.Close()
-
-	fmt.Println("New WebSocket connection")
-
+	fmt.Println("[WS] New connection")
 	for {
-
 		_, msg, err := conn.ReadMessage()
-
 		if err != nil {
 			break
 		}
-
 		fmt.Printf("[WS] %s\n", string(msg))
-
-		conn.WriteMessage(
-			websocket.TextMessage,
-			[]byte("Server received: "+string(msg)),
-		)
+		conn.WriteMessage(websocket.TextMessage, []byte("Server received: "+string(msg)))
 	}
 }
 
-// TCP SERVER
 func startTCP() {
-
 	l, err := net.Listen("tcp", ":9000")
-
 	if err != nil {
 		return
 	}
-
-	fmt.Println("TCP Server running on port 9000")
-
+	fmt.Println("📡 TCP Server running on port 9000")
 	for {
-
 		conn, err := l.Accept()
-
 		if err != nil {
 			continue
 		}
-
 		go func(c net.Conn) {
-
 			defer c.Close()
-
 			buf := make([]byte, 1024)
-
 			n, _ := c.Read(buf)
-
 			fmt.Printf("[TCP] %s\n", string(buf[:n]))
-
 		}(conn)
 	}
 }
 
-// UDP SERVER
 func startUDP() {
-
 	addr, _ := net.ResolveUDPAddr("udp", ":9001")
-
 	conn, err := net.ListenUDP("udp", addr)
-
 	if err != nil {
 		return
 	}
-
 	defer conn.Close()
-
-	fmt.Println("UDP Server running on port 9001")
-
+	fmt.Println("📡 UDP Server running on port 9001")
 	buf := make([]byte, 1024)
-
 	for {
-
 		n, remoteAddr, _ := conn.ReadFromUDP(buf)
-
-		fmt.Printf(
-			"[UDP] From %v: %s\n",
-			remoteAddr,
-			string(buf[:n]),
-		)
+		fmt.Printf("[UDP] From %v: %s\n", remoteAddr, string(buf[:n]))
 	}
 }

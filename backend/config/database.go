@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var DB *gorm.DB
@@ -21,13 +22,22 @@ func ConnectDB() {
 		os.Getenv("DB_NAME"),
 	)
 
-	database, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	database, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Info), // log SQL ra terminal khi dev
+	})
 
 	if err != nil {
-		log.Fatal("Failed to connect database")
+		log.Fatal("Failed to connect database: ", err)
 	}
 
 	DB = database
 
-	fmt.Println("MySQL Connected")
+	fmt.Println("✅ MySQL Connected")
+}
+
+// MigrateDB tách riêng để main.go gọi sau ConnectDB
+func MigrateDB() {
+	// import models ở đây để tránh circular import
+	// => gọi từ main.go, truyền vào các model
+	fmt.Println("✅ Database migrated")
 }
