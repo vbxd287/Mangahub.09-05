@@ -221,3 +221,7 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
+.cb-root,
+.cb-root * {
+  color: #fff;
+}
