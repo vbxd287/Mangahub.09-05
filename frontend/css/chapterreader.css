@@ -1,0 +1,215 @@
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap');
+
+body, #root {
+  background-color: #050810 !important;
+  min-height: 100vh;
+}
+
+/* ===== PAGE ===== */
+.cr-page {
+  min-height: 100vh;
+  background-color: #050810;
+  font-family: 'DM Sans', sans-serif;
+  color: #e2e8f0;
+}
+
+/* ===== NAVBAR ===== */
+.cr-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(5, 8, 16, 0.95);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.15);
+}
+
+.cr-navbar-inner {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cr-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cr-back-btn {
+  background: none;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: #94a3b8;
+  font-size: 13px;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.2s, color 0.2s;
+  flex-shrink: 0;
+}
+
+.cr-back-btn:hover {
+  border-color: #6366f1;
+  color: #e2e8f0;
+}
+
+.cr-nav-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cr-manga-name {
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.cr-sep { color: #334155; }
+
+.cr-chapter-name {
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.cr-logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cr-logo-icon { font-size: 18px; color: #6366f1; }
+
+.cr-logo-text {
+  font-family: 'Syne', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: #e2e8f0;
+  letter-spacing: -0.5px;
+}
+
+.cr-logo-accent { color: #6366f1; }
+
+/* ===== CONTENT ===== */
+.cr-content {
+  padding: 32px 16px 64px;
+}
+
+/* ===== PAGES ===== */
+.cr-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.cr-page-img {
+  width: 100%;
+  max-width: 800px;
+  display: block;
+  border-radius: 2px;
+}
+
+.cr-page-error {
+  width: 100%;
+  max-width: 800px;
+  height: 120px;
+  background: #0f172a;
+  border: 1px dashed #1e293b;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #475569;
+  font-size: 13px;
+}
+
+/* ===== END OF CHAPTER ===== */
+.cr-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 0 16px;
+  color: #475569;
+  font-size: 14px;
+}
+
+.cr-back-bottom {
+  padding: 10px 24px;
+  background: #6366f1;
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cr-back-bottom:hover { background: #4f46e5; }
+
+/* ===== STATES ===== */
+.cr-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 120px 0;
+  color: #475569;
+  font-size: 14px;
+}
+
+.cr-loader {
+  width: 32px;
+  height: 32px;
+  border: 2px solid #1e293b;
+  border-top-color: #6366f1;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.cr-error-icon { font-size: 36px; }
+
+.cr-retry-btn {
+  padding: 8px 20px;
+  background: none;
+  border: 1px solid #6366f1;
+  border-radius: 8px;
+  color: #818cf8;
+  font-size: 13px;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cr-retry-btn:hover { background: rgba(99,102,241,0.1); }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 600px) {
+  .cr-manga-name { display: none; }
+  .cr-sep { display: none; }
+  .cr-chapter-name { max-width: 150px; }
+  .cr-logo { display: none; }
+}

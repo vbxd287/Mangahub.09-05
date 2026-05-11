@@ -14,50 +14,48 @@ interface Manga {
 
 interface Props {
   onSelectManga: (id: number, title: string) => void;
+  globalSearch?: string;
+  onClearSearch?: () => void;
 }
 
-export default function Mangalist({ onSelectManga }: Props) {
+export default function Mangalist({ onSelectManga, globalSearch = "", onClearSearch }: Props) {
   const [mangas, setMangas] = useState<Manga[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
 
   useEffect(() => {
     getManga()
-      .then((data) => {
-        setMangas(Array.isArray(data) ? data : []);
-      })
+      .then((data) => setMangas(Array.isArray(data) ? data : []))
       .catch(() => setError("Failed to load manga list."))
       .finally(() => setLoading(false));
   }, []);
 
   const filtered = mangas.filter((m) =>
-    m.title?.toLowerCase().includes(search.toLowerCase())
+    m.title?.toLowerCase().includes(globalSearch.toLowerCase())
   );
 
   return (
     <div className="ml-root">
-      {/* Header */}
       <div className="ml-header">
         <div>
           <h1 className="ml-title">Library</h1>
-          <p className="ml-count">{mangas.length} titles available</p>
+          <p className="ml-count">
+            {globalSearch
+              ? `${filtered.length} result${filtered.length !== 1 ? "s" : ""} for "${globalSearch}"`
+              : `${mangas.length} titles available`}
+          </p>
         </div>
-        <div className="ml-search-wrap">
-          <svg className="ml-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <input
-            className="ml-search"
-            type="text"
-            placeholder="Search manga…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        {/* Hiện nút clear nếu đang search */}
+        {globalSearch && (
+          <button className="ml-clear-search" onClick={onClearSearch}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+            Clear search
+          </button>
+        )}
       </div>
 
-      {/* States */}
       {loading && (
         <div className="ml-state">
           <div className="ml-loader" />
@@ -70,11 +68,10 @@ export default function Mangalist({ onSelectManga }: Props) {
       {!loading && !error && filtered.length === 0 && (
         <div className="ml-state">
           <span className="ml-empty-icon">⊘</span>
-          <span>{search ? "No results found." : "No manga available."}</span>
+          <span>{globalSearch ? `No results for "${globalSearch}"` : "No manga available."}</span>
         </div>
       )}
 
-      {/* Grid */}
       {!loading && !error && filtered.length > 0 && (
         <div className="ml-grid">
           {filtered.map((manga, i) => (

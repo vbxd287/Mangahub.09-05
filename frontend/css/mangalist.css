@@ -269,3 +269,26 @@
     gap: 14px;
   }
 }
+/* Thêm vào cuối mangalist.css */
+
+.ml-clear-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: transparent;
+  border: 1px solid rgba(99,102,241,0.25);
+  border-radius: 8px;
+  color: #64748b;
+  font-size: 12px;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.ml-clear-search:hover {
+  border-color: #ef4444;
+  color: #ef4444;
+  background: rgba(239,68,68,0.06);
+}

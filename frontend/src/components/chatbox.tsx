@@ -1,67 +1,87 @@
 import { useState, useRef, useEffect } from "react";
-import { authFetch } from "../api/client";
 import "../../css/chatbox.css";
 
 interface Message {
   id: number;
-  role: "user" | "bot";
+  username: string;
   text: string;
   time: string;
+  isSystem?: boolean;
 }
-
-const BASE_URL = "http://localhost:8080";
 
 function nowTime() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// Lấy username từ JWT token
+function getUsername(): string {
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) return "Anonymous";
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    return payload.username || payload.email?.split("@")[0] || "User";
+  } catch {
+    return "Anonymous";
+  }
+}
+
 export default function Chatbox() {
+  const username = getUsername();
   const [messages, setMessages] = useState<Message[]>([
-    { id: 0, role: "bot", text: "Hey! Ask me anything about manga 📚", time: nowTime() }
+    { id: 0, username: "System", text: "Welcome to MangaHub Chat 📚 Say hi!", time: nowTime(), isSystem: true }
   ]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // Kết nối WebSocket, truyền username qua query param
+    const ws = new WebSocket(`ws://localhost:8080/ws?username=${encodeURIComponent(username)}`);
+    socketRef.current = ws;
+
+    ws.onopen = () => {
+      setConnected(true);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now() + Math.random(),
+            username: msg.username,
+            text: msg.text,
+            time: msg.time || nowTime(),
+            isSystem: msg.username === "System",
+          },
+        ]);
+      } catch {
+        // ignore malformed messages
+      }
+    };
+
+    ws.onclose = () => {
+      setConnected(false);
+    };
+
+    return () => ws.close();
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const sendMessage = async () => {
+  const sendMessage = () => {
     const text = input.trim();
-    if (!text || loading) return;
+    if (!text || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return;
 
-    const userMsg: Message = { id: Date.now(), role: "user", text, time: nowTime() };
-    setMessages((prev) => [...prev, userMsg]);
+    // Gửi lên server dưới dạng JSON
+    socketRef.current.send(JSON.stringify({ text }));
     setInput("");
-    setLoading(true);
-
-    try {
-      const res = await authFetch(`${BASE_URL}/chat`, {
-        method: "POST",
-        body: JSON.stringify({ message: text }),
-      });
-
-      if (!res.ok) throw new Error("chat failed");
-
-      const data = await res.json();
-      const botMsg: Message = {
-        id: Date.now() + 1,
-        role: "bot",
-        text: data.reply ?? data.message ?? "...",
-        time: nowTime(),
-      };
-      setMessages((prev) => [...prev, botMsg]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { id: Date.now() + 1, role: "bot", text: "Something went wrong. Try again.", time: nowTime() },
-      ]);
-    } finally {
-      setLoading(false);
-      inputRef.current?.focus();
-    }
+    inputRef.current?.focus();
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
@@ -73,52 +93,65 @@ export default function Chatbox() {
 
   return (
     <div className="cb-root">
+      {/* Header */}
       <div className="cb-header">
-        <div className="cb-header-dot" />
-        <span className="cb-header-title">MangaBot</span>
-        <span className="cb-header-sub">online</span>
+        <div className={`cb-header-dot ${connected ? "" : "cb-header-dot-off"}`} />
+        <span className="cb-header-title">MangaHub Chat</span>
+        <span className={`cb-header-sub ${connected ? "" : "cb-header-sub-off"}`}>
+          {connected ? "online" : "connecting..."}
+        </span>
       </div>
 
+      {/* Messages */}
       <div className="cb-messages">
-        {messages.map((msg) => (
-          <div key={msg.id} className={`cb-msg cb-msg-${msg.role}`}>
-            {msg.role === "bot" && <div className="cb-avatar">⬡</div>}
-            <div className="cb-bubble-wrap">
-              <div className="cb-bubble">{msg.text}</div>
-              <span className="cb-time">{msg.time}</span>
-            </div>
-          </div>
-        ))}
+        {messages.map((msg) => {
+          const isMe = msg.username === username && !msg.isSystem;
+          return (
+            <div
+              key={msg.id}
+              className={`cb-msg ${isMe ? "cb-msg-user" : msg.isSystem ? "cb-msg-system" : "cb-msg-bot"}`}
+            >
+              {/* Avatar — chỉ hiện cho người khác */}
+              {!isMe && !msg.isSystem && (
+                <div className="cb-avatar">
+                  {msg.username.charAt(0).toUpperCase()}
+                </div>
+              )}
 
-        {loading && (
-          <div className="cb-msg cb-msg-bot">
-            <div className="cb-avatar">⬡</div>
-            <div className="cb-bubble-wrap">
-              <div className="cb-bubble cb-typing">
-                <span /><span /><span />
-              </div>
+              {msg.isSystem ? (
+                <div className="cb-system-msg">{msg.text}</div>
+              ) : (
+                <div className="cb-bubble-wrap">
+                  {/* Tên người gửi — chỉ hiện cho người khác */}
+                  {!isMe && (
+                    <span className="cb-sender">{msg.username}</span>
+                  )}
+                  <div className="cb-bubble">{msg.text}</div>
+                  <span className="cb-time">{msg.time}</span>
+                </div>
+              )}
             </div>
-          </div>
-        )}
-
+          );
+        })}
         <div ref={bottomRef} />
       </div>
 
+      {/* Input */}
       <div className="cb-input-row">
         <input
           ref={inputRef}
           className="cb-input"
           type="text"
-          placeholder="Ask about manga…"
+          placeholder={connected ? "Nhắn gì đó…" : "Đang kết nối..."}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKey}
-          disabled={loading}
+          disabled={!connected}
         />
         <button
           className="cb-send"
           onClick={sendMessage}
-          disabled={!input.trim() || loading}
+          disabled={!input.trim() || !connected}
           aria-label="Send"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

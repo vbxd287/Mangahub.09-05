@@ -1,4 +1,9 @@
 /* ===== ROOT VARIABLES ===== */
+
+html {
+  background-color: #080c14;
+}
+
 :root {
   --bg: #0f172a;
   --card-bg: #1e293b;
