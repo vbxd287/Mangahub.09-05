@@ -10,10 +10,12 @@ interface Message {
 }
 
 function nowTime() {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
-// Lấy username từ JWT token
 function getUsername(): string {
   try {
     const token = localStorage.getItem("token");
@@ -27,59 +29,123 @@ function getUsername(): string {
 
 export default function Chatbox() {
   const username = getUsername();
+
   const [messages, setMessages] = useState<Message[]>([
-    { id: 0, username: "System", text: "Welcome to MangaHub Chat 📚 Say hi!", time: nowTime(), isSystem: true }
+    {
+      id: 0,
+      username: "System",
+      text: "Welcome to MangaHub Chat 📚 Say hi!",
+      time: nowTime(),
+      isSystem: true,
+    },
   ]);
+
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
+
   const socketRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // =========================
+  // LOAD HISTORY FROM DB
+  // =========================
   useEffect(() => {
-    // Kết nối WebSocket, truyền username qua query param
-    const ws = new WebSocket(`ws://localhost:8080/ws?username=${encodeURIComponent(username)}`);
+    fetch("http://localhost:8080/messages")
+      .then((res) => res.json())
+      .then((data) => {
+        console.log("HISTORY:", data);
+
+        const history: Message[] = data.map((m: any, index: number) => ({
+          id: Date.now() + index,
+          username: m.username,
+          text: m.content || m.text,
+          time: m.created_at
+            ? new Date(m.created_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "",
+        }));
+
+        setMessages((prev) => [
+          ...prev.filter((m) => m.isSystem),
+          ...history,
+        ]);
+      })
+      .catch((err) => console.error("Load history error:", err));
+  }, []);
+
+  // =========================
+  // WEBSOCKET CONNECT
+  // =========================
+  useEffect(() => {
+    const ws = new WebSocket(
+      `ws://localhost:8080/ws?username=${encodeURIComponent(username)}`
+    );
+
     socketRef.current = ws;
 
     ws.onopen = () => {
       setConnected(true);
+      console.log("WS connected");
     };
 
     ws.onmessage = (event) => {
+      console.log("WS RAW:", event.data);
+
       try {
         const msg = JSON.parse(event.data);
+
         setMessages((prev) => [
           ...prev,
           {
-            id: Date.now() + Math.random(),
-            username: msg.username,
-            text: msg.text,
+            id: Date.now(),
+            username: msg.username || "Unknown",
+            text: msg.text || "",
             time: msg.time || nowTime(),
             isSystem: msg.username === "System",
           },
         ]);
-      } catch {
-        // ignore malformed messages
+      } catch (err) {
+        console.error("WS parse error:", err);
       }
+    };
+
+    ws.onerror = (err) => {
+      console.error("WS error:", err);
     };
 
     ws.onclose = () => {
       setConnected(false);
+      console.log("WS disconnected");
     };
 
     return () => ws.close();
-  }, []);
+  }, [username]);
 
+  // =========================
+  // AUTO SCROLL
+  // =========================
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // =========================
+  // SEND MESSAGE
+  // =========================
   const sendMessage = () => {
     const text = input.trim();
-    if (!text || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return;
+    if (!text) return;
+    if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN)
+      return;
 
-    // Gửi lên server dưới dạng JSON
-    socketRef.current.send(JSON.stringify({ text }));
+    socketRef.current.send(
+      JSON.stringify({
+        text,
+      })
+    );
+
     setInput("");
     inputRef.current?.focus();
   };
@@ -91,9 +157,12 @@ export default function Chatbox() {
     }
   };
 
+  // =========================
+  // UI
+  // =========================
   return (
     <div className="cb-root">
-      {/* Header */}
+      {/* HEADER */}
       <div className="cb-header">
         <div className={`cb-header-dot ${connected ? "" : "cb-header-dot-off"}`} />
         <span className="cb-header-title">MangaHub Chat</span>
@@ -102,19 +171,25 @@ export default function Chatbox() {
         </span>
       </div>
 
-      {/* Messages */}
+      {/* MESSAGES */}
       <div className="cb-messages">
         {messages.map((msg) => {
           const isMe = msg.username === username && !msg.isSystem;
+
           return (
             <div
               key={msg.id}
-              className={`cb-msg ${isMe ? "cb-msg-user" : msg.isSystem ? "cb-msg-system" : "cb-msg-bot"}`}
+              className={`cb-msg ${
+                isMe
+                  ? "cb-msg-user"
+                  : msg.isSystem
+                  ? "cb-msg-system"
+                  : "cb-msg-bot"
+              }`}
             >
-              {/* Avatar — chỉ hiện cho người khác */}
               {!isMe && !msg.isSystem && (
                 <div className="cb-avatar">
-                  {msg.username.charAt(0).toUpperCase()}
+                  {msg.username?.charAt(0)?.toUpperCase()}
                 </div>
               )}
 
@@ -122,10 +197,7 @@ export default function Chatbox() {
                 <div className="cb-system-msg">{msg.text}</div>
               ) : (
                 <div className="cb-bubble-wrap">
-                  {/* Tên người gửi — chỉ hiện cho người khác */}
-                  {!isMe && (
-                    <span className="cb-sender">{msg.username}</span>
-                  )}
+                  {!isMe && <span className="cb-sender">{msg.username}</span>}
                   <div className="cb-bubble">{msg.text}</div>
                   <span className="cb-time">{msg.time}</span>
                 </div>
@@ -133,31 +205,29 @@ export default function Chatbox() {
             </div>
           );
         })}
+
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
+      {/* INPUT */}
       <div className="cb-input-row">
         <input
           ref={inputRef}
           className="cb-input"
           type="text"
-          placeholder={connected ? "Nhắn gì đó…" : "Đang kết nối..."}
+          placeholder={connected ? "Nhắn gì đó..." : "Đang kết nối..."}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKey}
           disabled={!connected}
         />
+
         <button
           className="cb-send"
           onClick={sendMessage}
           disabled={!input.trim() || !connected}
-          aria-label="Send"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="22" y1="2" x2="11" y2="13"/>
-            <polygon points="22,2 15,22 11,13 2,9"/>
-          </svg>
+          ➤
         </button>
       </div>
     </div>

@@ -48,10 +48,17 @@ export default function Login({ onLogin }: LoginProps) {
     e.preventDefault();
     setError("");
     setLoading(true);
+
     try {
       const data = await loginApi(username, password);
+
       localStorage.setItem("token", data.token);
+
+      // THÊM DÒNG NÀY
+      localStorage.setItem("username", username);
+
       onLogin();
+
     } catch {
       setError("Invalid username or password.");
     } finally {
@@ -62,19 +69,33 @@ export default function Login({ onLogin }: LoginProps) {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
     if (regPassword !== regConfirm) {
       setError("Passwords do not match.");
       return;
     }
+
     if (regPassword.length < 6) {
       setError("Password must be at least 6 characters.");
       return;
     }
+
     setLoading(true);
+
     try {
-      const data = await registerApi(regUsername, regEmail, regPassword);
+      const data = await registerApi(
+        regUsername,
+        regEmail,
+        regPassword
+      );
+
       localStorage.setItem("token", data.token);
+
+      // THÊM DÒNG NÀY
+      localStorage.setItem("username", regUsername);
+
       onLogin();
+
     } catch (err: any) {
       setError(err.message || "Registration failed.");
     } finally {
